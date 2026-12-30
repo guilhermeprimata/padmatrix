@@ -1,0 +1,12 @@
+{
+  "what": "PADMATRIX (FM-1_751) \u2014 1-to-4 layer morphing atmospheric pad & chord generator for M-VAVE FM-1: Analog SuperSaw/PWM, Crystal FM, 8-frame Formant Wavetable & Velvet Shimmer layers modulated by 4 vector/random LFOs, 4+4 progressive mutators, 27-key Moon CHOP FX, 32 Flash slots, and Nebula Jelly-Orb UI.",
+  "kinds": [
+    "synth",
+    "pad",
+    "ambient"
+  ],
+  "play": "https://audiotech.projetoprimata.com/padmatrix/",
+  "image": "docs/card.png",
+  "color": "#7B61FF",
+  "verify": "hub-pending"
+}
