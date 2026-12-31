@@ -112,4 +112,23 @@ typedef struct {
 
 extern const pmx_param_info_t pmx_param_info[AP_COUNT];
 
+
+/* Track Origin & Safe Live/Step/Arp Keyboard Recording Modes (v2) */
+#define PMX_ORIGIN_GEN      0u
+#define PMX_ORIGIN_USER     1u
+#define PMX_ORIGIN_INSPIRED 2u
+#define PMX_KBD_CHOP        0u
+#define PMX_KBD_PLAY        1u
+#define PMX_MF_RAW_MIDI     0x80u
+
+typedef enum {
+    PMX_PMODE_LIVE = 0,
+    PMX_PMODE_STEP,
+    PMX_PMODE_ARP_UP,
+    PMX_PMODE_ARP_DN,
+    PMX_PMODE_ARP_UD,
+    PMX_PMODE_ARP_RND,
+    PMX_PMODE_COUNT
+} pmx_play_mode_t;
+
 #endif

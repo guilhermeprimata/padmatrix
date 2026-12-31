@@ -126,6 +126,7 @@ void pmx_ui_service(pmx_ui_t *ui, pmx_engine_t *eng, uint32_t dt_ms)
         }
     }
 
+    if (ui->user_overwrite_ms > 0u) ui->user_overwrite_ms = (dt_ms >= ui->user_overwrite_ms) ? 0u : (uint16_t)(ui->user_overwrite_ms - dt_ms);
     if (ui->toast_ms > 0u) {
         ui->toast_ms = (dt_ms >= ui->toast_ms) ? 0u : (uint16_t)(ui->toast_ms - dt_ms);
         if (ui->toast_ms == 0u) ui->needs_redraw = true;
@@ -148,7 +149,34 @@ void pmx_ui_service(pmx_ui_t *ui, pmx_engine_t *eng, uint32_t dt_ms)
         if (!ui->btn_down[b] || ui->btn_hold_fired[b]) continue;
         ui->btn_hold_ms[b] = (uint16_t)(ui->btn_hold_ms[b] + dt_ms);
 
-        if (b == PMX_BTN_REC && ui->btn_hold_ms[b] >= 700u) {
+        if (b == PMX_BTN_EDIT && ui->btn_hold_ms[b] >= 700u) {
+            ui->btn_hold_fired[b] = true;
+            eng->kbd_mode = (eng->kbd_mode == PMX_KBD_CHOP) ? PMX_KBD_PLAY : PMX_KBD_CHOP;
+            eng->key_mask = 0u;
+            (void)pmx_engine_post_chop_keys(eng, 0u, 255u, 255u);
+            if (eng->kbd_mode == PMX_KBD_PLAY) {
+                open_screen(ui, PMX_SCR_KEYB);
+                pmx_ui_toast(ui, "KEYS: PLAY/REC/ARP MODE");
+            } else {
+                eng->rec_arm = false;
+                ui->screen = eng->playing ? PMX_SCR_PLAY : PMX_SCR_PARAMS;
+                pmx_ui_toast(ui, "KEYS: CHOP FX MODE");
+            }
+        } else if (b == PMX_BTN_REC && ui->btn_hold_ms[b] >= 700u) {
+            ui->btn_hold_fired[b] = true;
+            if (eng->kbd_mode == PMX_KBD_PLAY) {
+                (void)pmx_engine_post_clear_user(eng);
+                pmx_ui_toast(ui, "CLEARED USER CANVAS!");
+            } else if (eng->live.reserved != PMX_ORIGIN_GEN && ui->user_overwrite_ms == 0u) {
+                ui->user_overwrite_ms = 2600u;
+                pmx_ui_toast(ui, "USER LOCK! TAP REC TO WIPE");
+            } else {
+                ui->user_overwrite_ms = 0u;
+                (void)pmx_engine_post_gen(eng, PMX_CMD_GEN_FULL, 1u, next_seed(ui, eng));
+                trigger_fxanim(ui, PMX_FXANIM_SLOTMACH, 4u);
+                pmx_ui_toast(ui, "JACKPOT! FULL RANDOM TRACK");
+            }
+        } else if (false) {
             ui->btn_hold_fired[b] = true;
             (void)pmx_engine_post_gen(eng, PMX_CMD_GEN_FULL, 1u, next_seed(ui, eng));
             trigger_fxanim(ui, PMX_FXANIM_SLOTMACH, 4u);
@@ -188,7 +216,7 @@ void pmx_ui_service(pmx_ui_t *ui, pmx_engine_t *eng, uint32_t dt_ms)
         ui->last_playing = eng->playing;
         ui->needs_redraw = true;
     }
-    if (ui->screen == PMX_SCR_PLAY || ui->screen == PMX_SCR_SCREENSAVER || ui->screen == PMX_SCR_HELP) {
+    if (ui->screen == PMX_SCR_KEYB || ui->screen == PMX_SCR_PLAY || ui->screen == PMX_SCR_SCREENSAVER || ui->screen == PMX_SCR_HELP) {
         ui->needs_redraw = true;
     }
 }
@@ -277,9 +305,23 @@ void pmx_ui_on_button(pmx_ui_t *ui, pmx_engine_t *eng, uint16_t btn_id, bool pre
 
     switch (btn_id) {
     case PMX_BTN_REC:
+        if (eng->kbd_mode == PMX_KBD_PLAY) {
+            eng->rec_arm = !eng->rec_arm;
+            pmx_ui_toast(ui, eng->rec_arm ? "REC ARMED (PLAY KEYS!)" : "REC DISARMED");
+        } else if (ui->user_overwrite_ms > 0u) {
+            ui->user_overwrite_ms = 0u;
+            (void)pmx_engine_post_gen(eng, PMX_CMD_GEN_FULL, 1u, next_seed(ui, eng));
+            trigger_fxanim(ui, PMX_FXANIM_SLOTMACH, 4u);
+            pmx_ui_toast(ui, "NEW RANDOM TRACK [GEN]");
+        } else if (eng->live.reserved == PMX_ORIGIN_USER || eng->live.reserved == PMX_ORIGIN_INSPIRED) {
+            (void)pmx_engine_post_gen(eng, PMX_CMD_GEN_INSPIRE, 0u, next_seed(ui, eng));
+            trigger_fxanim(ui, PMX_FXANIM_INSPIRE, 4u);
+            pmx_ui_toast(ui, "INSPIRE! POLISHED IDEA");
+        } else {
         (void)pmx_engine_post_gen(eng, PMX_CMD_GEN_FULL, 0u, next_seed(ui, eng));
         trigger_fxanim(ui, PMX_FXANIM_DICE, 1u);
         pmx_ui_toast(ui, "NEW PAD LANDSCAPE!");
+                }
         break;
     case PMX_BTN_GLO:
         (void)pmx_engine_post_gen(eng, PMX_CMD_GEN_RHYTHM, 0u, next_seed(ui, eng));
@@ -347,6 +389,11 @@ void pmx_ui_on_key(pmx_ui_t *ui, pmx_engine_t *eng, uint16_t key_id, bool presse
     if (pressed) eng->key_mask |= (1u << key_id);
     else         eng->key_mask &= ~(1u << key_id);
 
+    if (eng->kbd_mode == PMX_KBD_PLAY) {
+        (void)pmx_engine_post_live_key(eng, (uint8_t)key_id, pressed);
+        ui->needs_redraw = true;
+        return;
+    }
     /* Resolve active white and black CHOP keys (highest index held) */
     uint8_t w = 255u, b = 255u;
     for (uint16_t k = 0u; k < 27u; ++k) {
@@ -412,6 +459,18 @@ void pmx_ui_on_encoder(pmx_ui_t *ui, pmx_engine_t *eng, uint16_t enc_id, int16_t
 
     /* K1..K4 */
     if (enc_id < 4u) {
+        if (ui->screen == PMX_SCR_KEYB) {
+            if (enc_id == 0u)      eng->play_mode = (uint8_t)((eng->play_mode + PMX_PMODE_COUNT + (delta > 0 ? 1 : -1)) % PMX_PMODE_COUNT);
+            else if (enc_id == 1u) {
+                if (eng->play_mode == PMX_PMODE_STEP) {
+                    uint8_t len = pmx_track_length_steps(&eng->live);
+                    eng->step_cursor = (uint8_t)((eng->step_cursor + len + (delta > 0 ? 1 : -1)) % len);
+                } else eng->arp_rate = (uint8_t)((eng->arp_rate + 4 + (delta > 0 ? 1 : -1)) % 4);
+            } else if (enc_id == 2u) eng->rec_oct = (int8_t)pmx_clampi((int)eng->rec_oct + (delta > 0 ? 1 : -1), -2, 2);
+            else if (enc_id == 3u) eng->rec_replace = !eng->rec_replace;
+            ui->needs_redraw = true;
+            return;
+        }
         /* When stopped OR when viewing a Parameter Edit screen (even during Play!), K1..K4 edit page params!
          * When on PLAY Sun screen without EDIT held, K1..K4 control the TB-303 filter knobs! */
         bool on_param_scr = (ui->screen == PMX_SCR_PARAMS || ui->screen == PMX_SCR_SLOTS || ui->screen == PMX_SCR_HELP);
@@ -432,6 +491,10 @@ void pmx_ui_on_encoder(pmx_ui_t *ui, pmx_engine_t *eng, uint16_t enc_id, int16_t
 
 static void draw_header(pmx_gfx_t *g, const pmx_engine_t *eng, const char *title, uint16_t col)
 {
+    const char *otag = "GEN"; uint16_t obg = AN_GRN, ofg = AN_BG;
+    if (eng->rec_arm) { otag = "REC"; obg = AN_RED; ofg = AN_WHT; }
+    else if (eng->live.reserved == PMX_ORIGIN_USER) { otag = "USR"; obg = AN_CYN; ofg = AN_BG; }
+    else if (eng->live.reserved == PMX_ORIGIN_INSPIRED) { otag = "INS"; obg = AN_MAG; ofg = AN_WHT; }
     pmx_gfx_fill_rect(g, 0u, 0u, PMX_UI_W, 18u, AN_PANEL2);
     pmx_gfx_fill_rect(g, 0u, 18u, PMX_UI_W, 2u, col);
     pmx_gfx_draw_text(g, 6u, 5u, title, col, AN_TRANSP, 1u);
@@ -439,7 +502,54 @@ static void draw_header(pmx_gfx_t *g, const pmx_engine_t *eng, const char *title
     char r[20];
     snprintf(r, sizeof(r), "%s %s%3d", pmx_scale_name(eng->live.scale),
              k_note_names[eng->live.root % 12u], (int)eng->live.p[AP_BPM]);
+    pmx_gfx_fill_rect(g, 108u, 3u, 22u, 12u, obg);
+    pmx_gfx_draw_text(g, 110u, 5u, otag, ofg, AN_TRANSP, 1u);
     pmx_gfx_draw_text(g, 134u, 5u, r, AN_WHT, AN_TRANSP, 1u);
+}
+
+static void draw_footer_or_toast(pmx_ui_t *ui, const pmx_engine_t *eng);
+
+static void render_keyb(pmx_ui_t *ui, const pmx_engine_t *eng)
+{
+    static const char *const k_pm[PMX_PMODE_COUNT] = { "LIVE", "STEP", "ARP^", "ARPv", "ARP<>", "ARPRN" };
+    static const char *const k_rt[4] = { "1/8", "1/16", "1/16T", "1/32" };
+    pmx_gfx_t *g = &ui->gfx;
+    pmx_gfx_fill_rect(g, 0u, 0u, PMX_UI_W, PMX_UI_H, AN_BG);
+    draw_header(g, eng, "KEYB / REC", eng->rec_arm ? AN_RED : AN_CYN);
+
+    char v0[10], v1[10], v2[10], v3[10];
+    snprintf(v0, sizeof(v0), "%s", k_pm[eng->play_mode % PMX_PMODE_COUNT]);
+    if (eng->play_mode == PMX_PMODE_STEP) snprintf(v1, sizeof(v1), "S%02u", (unsigned)(eng->step_cursor + 1u));
+    else snprintf(v1, sizeof(v1), "%s", k_rt[eng->arp_rate & 3u]);
+    snprintf(v2, sizeof(v2), "%+d OCT", (int)eng->rec_oct);
+    snprintf(v3, sizeof(v3), "%s", eng->rec_replace ? "REPL" : "OVDB");
+    const char *lbls[4] = { "K1 MODE", (eng->play_mode == PMX_PMODE_STEP) ? "K2 STEP" : "K2 RATE", "K3 OCT", "K4 REC" };
+    const char *vals[4] = { v0, v1, v2, v3 };
+    for (int k = 0; k < 4; ++k) {
+        uint16_t bx = (uint16_t)(6u + k * 58u);
+        pmx_gfx_fill_rect(g, bx, 26u, 54u, 42u, AN_PANEL2);
+        pmx_gfx_draw_rect(g, bx, 26u, 54u, 42u, (k == 0) ? AN_YEL : AN_CYN);
+        pmx_gfx_draw_text(g, (uint16_t)(bx + 4u), 32u, lbls[k], AN_DIM, AN_TRANSP, 1u);
+        pmx_gfx_draw_text(g, (uint16_t)(bx + 4u), 48u, vals[k], AN_WHT, AN_TRANSP, 1u);
+    }
+    uint8_t len = pmx_track_length_steps(&eng->live);
+    for (uint8_t s = 0u; s < 16u && s < len; ++s) {
+        uint16_t sx = (uint16_t)(8u + s * 14u);
+        bool on = (eng->live.steps[s].r_flags & PMX_RF_ON) != 0u;
+        bool cur = (eng->play_mode == PMX_PMODE_STEP) ? (eng->step_cursor == s) : (eng->playing && (eng->step % 16u) == s);
+        pmx_gfx_fill_rect(g, sx, 78u, 11u, 16u, cur ? AN_WHT : (on ? AN_GRN : AN_GRID));
+    }
+    for (uint16_t w = 0u; w < 16u; ++w) {
+        uint16_t kx = (uint16_t)(8u + w * 14u);
+        bool lit = false;
+        for (uint16_t k = 0u; k < 27u; ++k)
+            if ((eng->key_mask & (1u << k)) && pmx_key_to_white_idx(k) == (int8_t)w) lit = true;
+        pmx_gfx_fill_rect(g, kx, 108u, 12u, 62u, lit ? AN_CYN : AN_WHT);
+        pmx_gfx_draw_rect(g, kx, 108u, 12u, 62u, AN_BG);
+    }
+    pmx_gfx_draw_text(g, 8u, 180u, "REC TAP:ARM  HOLD:CLEAR CANVAS", AN_YEL, AN_TRANSP, 1u);
+    pmx_gfx_draw_text(g, 8u, 194u, "EDIT HOLD:EXIT TO CHOP/INSPIRE", AN_CYN, AN_TRANSP, 1u);
+    draw_footer_or_toast(ui, eng);
 }
 
 static void draw_footer_or_toast(pmx_ui_t *ui, const pmx_engine_t *eng)
@@ -518,6 +628,8 @@ static void draw_fxanim_overlay(pmx_ui_t *ui)
             bool lit = (lv < ui->fxanim_level);
             pmx_gfx_fill_rect(g, bx, 108u, 22u, 16u, lit ? col : AN_GRID);
         }
+    } else if (ui->fxanim == PMX_FXANIM_INSPIRE) {
+        pmx_gfx_draw_text(g, 56u, 104u, "INSPIRE POLISH!", AN_MAG, AN_TRANSP, 1u);
     } else if (ui->fxanim == PMX_FXANIM_TAPESAVE) {
         pmx_gfx_draw_text(g, 68u, 104u, "FLASH SAVED!", AN_GRN, AN_TRANSP, 1u);
     }
@@ -782,10 +894,16 @@ void pmx_ui_render(pmx_ui_t *ui, const pmx_engine_t *eng)
     case PMX_SCR_SPLASH:      render_splash(ui); break;
     case PMX_SCR_PLAY:        render_play(ui, eng); break;
     case PMX_SCR_PARAMS:      render_params(ui, eng); break;
+    case PMX_SCR_KEYB:        render_keyb(ui, eng); break;
     case PMX_SCR_SLOTS:       render_slots(ui, eng); break;
     case PMX_SCR_HELP:        render_help(ui, eng); break;
     case PMX_SCR_SCREENSAVER: render_screensaver(ui); break;
     default:                  render_params(ui, eng); break;
+    }
+    if (eng->rec_arm) {
+        uint16_t rc = ((ui->anim_ms / 180u) & 1u) ? AN_RED : AN_ORG;
+        pmx_gfx_draw_rect(&ui->gfx, 0u, 0u, PMX_UI_W, PMX_UI_H, rc);
+        pmx_gfx_draw_rect(&ui->gfx, 1u, 1u, PMX_UI_W - 2u, PMX_UI_H - 2u, rc);
     }
 }
 

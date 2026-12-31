@@ -15,6 +15,9 @@ typedef enum {
     PMX_CMD_GEN_FULL,
     PMX_CMD_GEN_RHYTHM,
     PMX_CMD_GEN_MELODY,
+    PMX_CMD_GEN_INSPIRE,
+    PMX_CMD_LIVE_KEY,
+    PMX_CMD_CLEAR_USER,
     PMX_CMD_ALTER_MELODY,
     PMX_CMD_ALTER_RHYTHM,
     PMX_CMD_UNDO,
@@ -31,6 +34,7 @@ typedef enum {
     PMX_OP_GEN_FULL_RAND,
     PMX_OP_GEN_RHYTHM,
     PMX_OP_GEN_MELODY,
+    PMX_OP_GEN_INSPIRE,
     PMX_OP_ALT_MELODY,
     PMX_OP_ALT_RHYTHM,
     PMX_OP_LOAD_SLOT
@@ -44,6 +48,18 @@ typedef struct {
     uint32_t     flash_saves;
 
     pmx_track_t  live;                  /* Active playing/editing track (double-buffered from UI ops) */
+    pmx_track_t  user_seed;
+    bool         has_user_seed;
+    uint8_t      kbd_mode;
+    uint8_t      play_mode;
+    uint8_t      arp_rate;
+    int8_t       rec_oct;
+    bool         rec_arm;
+    bool         rec_replace;
+    uint8_t      step_cursor;
+    uint32_t     arp_sample_acc;
+    uint8_t      arp_idx;
+    int8_t       arp_dir;
     pmx_save_t   bank;                  /* 32 savable slots + global device settings */
 
     /* 8-level Undo ring buffer */
@@ -98,6 +114,8 @@ void   pmx_engine_process(pmx_engine_t *eng, float *out_lr, uint32_t frames);
 bool   pmx_engine_post_play(pmx_engine_t *eng, bool start);
 bool   pmx_engine_post_gen(pmx_engine_t *eng, uint8_t cmd_type, uint8_t arg, uint32_t seed);
 bool   pmx_engine_post_undo(pmx_engine_t *eng);
+bool   pmx_engine_post_live_key(pmx_engine_t *eng, uint8_t key_id, bool pressed);
+bool   pmx_engine_post_clear_user(pmx_engine_t *eng);
 bool   pmx_engine_post_chop_keys(pmx_engine_t *eng, uint32_t key_mask, uint8_t white_idx, uint8_t black_idx);
 bool   pmx_engine_post_load_slot(pmx_engine_t *eng, uint8_t slot);
 bool   pmx_engine_post_midi_byte(pmx_engine_t *eng, uint8_t byte);

@@ -74,6 +74,7 @@ void        pmx_track_init_default(pmx_track_t *t, uint32_t *rng);
 void pmx_gen_randomize_params(pmx_track_t *t, uint32_t *rng);
 void pmx_gen_full(pmx_track_t *t, uint32_t *rng);
 void pmx_gen_rhythm(pmx_track_t *t, uint32_t *rng);
+void pmx_gen_inspire(pmx_track_t *t, const pmx_track_t *user_src, uint32_t *rng);
 void pmx_gen_melody(pmx_track_t *t, uint32_t *rng);
 void pmx_alter_melody(pmx_track_t *t, uint8_t level_1_4, uint32_t *rng);
 void pmx_alter_rhythm(pmx_track_t *t, uint8_t level_1_4, uint32_t *rng);
